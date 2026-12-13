@@ -1,0 +1,14 @@
+{
+  "description": "The nine alerts from the problem statement, as the webhook would receive them. Everything is fictional. Times are IST.",
+  "alerts": [
+    { "id": "pd-0307-disk-db-replica-2", "source": "pager", "at": "03:07", "severity": "WARN", "title": "disk_usage > 85% on db-replica-2" },
+    { "id": "pd-0308-payments-p99", "source": "pager", "at": "03:08", "severity": "CRIT", "title": "payments-api p99 latency 4.2s (threshold 2s)" },
+    { "id": "slack-0308-order-hc-failed", "source": "slack #alerts", "at": "03:08", "title": "order-service healthcheck FAILED" },
+    { "id": "slack-0308-order-hc-ok", "source": "slack #alerts", "at": "03:08", "title": "order-service healthcheck OK", "details": "40 seconds after the FAILED message" },
+    { "id": "email-0310-gateway-maintenance", "source": "email", "at": "03:10", "from": "payment gateway partner", "title": "Scheduled maintenance 02:30-04:00 IST, intermittent timeouts expected.", "details": "Sent yesterday at 18:00 to the shared partners@ inbox, which nobody reads." },
+    { "id": "pd-0312-checkout-success", "source": "pager", "at": "03:12", "severity": "CRIT", "title": "checkout success rate 71% (normal is 97%+)" },
+    { "id": "slack-0314-deploy-notification-service", "source": "slack #alerts", "at": "03:14", "from": "deploy-bot", "title": "notification-service v2.14.0 deployed to prod by meghna.r", "details": "Auto-deploy from a merge at 23:02." },
+    { "id": "pd-0315-sms-error-rate", "source": "pager", "at": "03:15", "severity": "WARN", "title": "SMS provider error rate 12%" },
+    { "id": "dm-0318-ravi", "source": "slack DM", "at": "03:18", "from": "Ravi (support night lead)", "title": "bhai 40+ customers bol rahe hain paisa kat gaya but order nahi hua, kya ho raha hai?" }
+  ]
+}

@@ -1,0 +1,39 @@
+{
+  "name": "three-am-alert",
+  "version": "0.0.0",
+  "type": "module",
+  "imports": {
+    "#*": "./agent/*",
+    "#evals/*": "./evals/*"
+  },
+  "scripts": {
+    "build": "eve build",
+    "predeploy": "node scripts/preflight.mjs deploy",
+    "deploy": "eve deploy",
+    "predev": "node scripts/preflight.mjs dev",
+    "dev": "eve dev --no-default-extensions",
+    "preeval": "node scripts/preflight.mjs eval",
+    "eval": "eve eval",
+    "night": "node scripts/night.mjs",
+    "setup": "node scripts/setup.mjs",
+    "start": "eve start",
+    "pretest": "node scripts/preflight.mjs packages",
+    "test": "node --test test/lookups.test.ts test/safety.test.ts test/eval-helpers.test.ts test/local-setup.test.mjs",
+    "pretypecheck": "node scripts/preflight.mjs packages",
+    "typecheck": "tsc"
+  },
+  "dependencies": {
+    "@vercel/connect": "2.9.2",
+    "ai": "^7.0.172",
+    "eve": "^1.10.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "26.x",
+    "just-bash": "^3.6.4",
+    "typescript": "7.0.2"
+  },
+  "engines": {
+    "node": "26.x"
+  }
+}
