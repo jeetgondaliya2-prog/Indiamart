@@ -10,18 +10,24 @@ import { parseIsoAsIst } from "./ops-data.ts";
 // An over-long field is cut, not rejected: at 3 am a clipped alert beats a lost one.
 const clipped = (max: number) => z.string().overwrite((text) => (text.length > max ? `${text.slice(0, max - 1)}…` : text));
 
+const nonBlank = (max?: number) => {
+  const base = max === undefined ? z.string() : clipped(max);
+  return base.refine((text) => text.trim().length > 0, { message: "Must not be blank." });
+};
+
 // A long id keeps a hash of the whole id, so two ids that share a prefix stay apart.
 const alertId = z
   .string()
   .min(1)
+  .refine((id) => id.trim().length > 0, { message: "Alert id must not be blank." })
   .overwrite((id) => (id.length > 120 ? `${id.slice(0, 100)}~${createHash("sha256").update(id).digest("hex").slice(0, 16)}` : id));
 
 export const AlertSchema = z.object({
   id: alertId,
-  source: clipped(40).min(1).describe("pager | slack | email | dm | ..."),
+  source: nonBlank(40).describe("pager | slack | email | dm | ..."),
   at: z.string().max(40).optional().describe("ISO timestamp or HH:MM (IST)"),
   severity: clipped(20).optional(),
-  title: clipped(500).min(1),
+  title: nonBlank(500),
   details: clipped(2000).optional(),
   from: clipped(120).optional(),
 });
@@ -54,7 +60,7 @@ export const ALERT_FORWARDER = {
 } as const;
 
 function displayTime(at: string | undefined): string {
-  if (!at) return "time unknown";
+  if (!at || !oneLine(at)) return "time unknown";
   if (/^\d{4}-\d{2}-\d{2}T/.test(at)) {
     const ms = parseIsoAsIst(at);
     if (Number.isNaN(ms)) return oneLine(at);

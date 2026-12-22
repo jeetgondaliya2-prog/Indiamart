@@ -2,6 +2,7 @@
 // imports so `npm test` can check it without a model or a server.
 
 import {
+  ALERT_HISTORY,
   CHANGES,
   findAlertHistory,
   findService,
@@ -10,6 +11,16 @@ import {
   SERVICES,
   toNightMinutes,
 } from "./ops-data.ts";
+
+/** Returns all 30-night alert history entries without internal regex matchers. */
+export function listAlertHistory() {
+  return ALERT_HISTORY.map(({ match: _match, ...rest }) => rest);
+}
+
+/** Returns service snapshots for every service as of the given IST time. */
+export function allServiceSnapshots(at: string) {
+  return SERVICES.map((service) => serviceSnapshot({ service: service.name, at }));
+}
 
 /** "12 min before the first symptom" / "4 min AFTER the first symptom, so it cannot have started it" */
 export function relationToSymptom(diffMinutes: number): string {

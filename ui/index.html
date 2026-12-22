@@ -1,0 +1,548 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>The 3 AM Alert · On-Call Copilot</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b0f17'/%3E%3Ccircle cx='32' cy='32' r='20' fill='none' stroke='%23ef4444' stroke-width='3' opacity='0.35'/%3E%3Ccircle cx='32' cy='32' r='12' fill='none' stroke='%2310b981' stroke-width='3' opacity='0.7'/%3E%3Ccircle cx='32' cy='32' r='5' fill='%2310b981'/%3E%3C/svg%3E" type="image/svg+xml" />
+  <link rel="stylesheet" href="/eve/v1/ui/styles.css" />
+</head>
+<body>
+  <div class="ambient-bg" aria-hidden="true">
+    <div class="ambient-orb orb-1"></div>
+    <div class="ambient-orb orb-2"></div>
+    <div class="ambient-grid"></div>
+  </div>
+
+  <div class="app-shell">
+    <!-- Top Command Bar -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand-lockup">
+          <div class="radar-mark" aria-hidden="true">
+            <span class="radar-ring"></span>
+            <span class="radar-core"></span>
+          </div>
+          <div>
+            <div class="brand-title-row">
+              <span class="brand-title">The 3 AM Alert</span>
+              <span class="team-pill">Team 70 · Problem 17</span>
+            </div>
+            <div class="brand-sub">Autonomous On-Call Triage Copilot · Bengaluru IST</div>
+          </div>
+        </div>
+      </div>
+
+      <nav class="view-tabs" role="tablist" aria-label="Workspace Views">
+        <button class="view-tab active" data-view="command" role="tab" aria-selected="true">
+          <span class="tab-dot"></span>Command Center
+        </button>
+        <button class="view-tab" data-view="ops" role="tab" aria-selected="false">
+          Ops World &amp; Time Travel
+        </button>
+        <button class="view-tab" data-view="audit" role="tab" aria-selected="false">
+          Audit &amp; Runbooks
+        </button>
+      </nav>
+
+      <div class="topbar-right">
+        <div class="status-cluster">
+          <span class="meta-pill mono" id="incidentKeyPill" title="Active On-Call Night Key">night-—</span>
+          <span class="status-pill" id="connectionPill">
+            <span class="status-dot"></span>
+            <span id="connectionLabel">Connecting…</span>
+          </span>
+        </div>
+
+        <div class="action-cluster">
+          <div class="split-action">
+            <button class="btn btn-primary" id="replayBurstBtn" title="Replay Tonight's 9 Alerts in Realistic Same-Minute Bursts">
+              <span class="btn-icon">▶</span> Replay Night
+            </button>
+            <button class="btn btn-primary btn-caret" id="replayMenuBtn" aria-label="More Replay Options" title="Replay Mode Options">▾</button>
+            <div class="dropdown-menu hidden" id="replayMenu">
+              <button class="dropdown-item" data-replay="burst">
+                <strong>Burst Mode (Webhook)</strong>
+                <span>Same-minute alerts grouped together</span>
+              </button>
+              <button class="dropdown-item" data-replay="step">
+                <strong>One-by-One (Webhook)</strong>
+                <span>Stream each alert individually</span>
+              </button>
+              <button class="dropdown-item" data-replay="paste">
+                <strong>Paste Dump in Chat</strong>
+                <span>Send all 9 alerts as Siddharth</span>
+              </button>
+            </div>
+          </div>
+
+          <button class="btn btn-secondary" id="injectAlertBtn" title="Inject a Custom or Counterfactual Alert">
+            <span class="btn-icon">+</span> Inject
+          </button>
+          <button class="btn btn-secondary" id="handoffBtn" title="Generate 08:30 IST Morning Handoff">
+            <span>🌅</span> Handoff
+          </button>
+          <button class="btn btn-ghost" id="resetSessionBtn" title="End Current Session and Start Clean">
+            ↺ Reset
+          </button>
+          <button class="btn btn-icon-only" id="authSettingsBtn" title="Auth &amp; Connection Settings" aria-label="Connection Settings">
+            🔑
+          </button>
+          <button class="btn btn-icon-only" id="themeToggleBtn" title="Toggle Dark / Light Theme" aria-label="Toggle Theme">
+            ◐
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Diagnostic / Auth Banner (hidden unless needed) -->
+    <div class="banner hidden" id="diagnosticBanner" role="status">
+      <div class="banner-content">
+        <span class="banner-badge" id="bannerBadge">NOTICE</span>
+        <div class="banner-text" id="bannerText"></div>
+      </div>
+      <div class="banner-actions" id="bannerActions"></div>
+    </div>
+
+    <!-- Main Views -->
+    <main class="workspace">
+      <!-- VIEW 1: COMMAND CENTER -->
+      <section class="view-pane active" id="view-command" role="tabpanel">
+        <div class="command-grid">
+          <!-- LEFT COLUMN: ALERT FEED -->
+          <aside class="panel alert-panel">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title">Webhook Alert Feed</h2>
+                <p class="panel-subtitle mono">POST /eve/v1/alerts</p>
+              </div>
+              <div class="panel-badges">
+                <span class="count-chip" id="alertCountChip">0 alerts</span>
+                <button class="btn-mini" id="testDuplicateBtn" title="Re-send an alert to test duplicate/repeat handling" disabled>Test Repeat</button>
+              </div>
+            </div>
+
+            <div class="replay-progress hidden" id="replayProgress">
+              <div class="replay-progress-head">
+                <span id="replayProgressLabel">Replaying bursts…</span>
+                <span class="mono" id="replayProgressCount">0/9</span>
+              </div>
+              <div class="progress-track">
+                <div class="progress-fill" id="replayProgressBar"></div>
+              </div>
+            </div>
+
+            <div class="panel-scroll" id="alertFeedList">
+              <div class="empty-state">
+                <div class="empty-radar"></div>
+                <h3>03:07 IST · Quiet Watch</h3>
+                <p>No webhook alerts ingested yet for this session. Replay the 9-alert Bengaluru night or inject an individual signal.</p>
+                <button class="btn btn-primary btn-sm" id="emptyReplayBtn">▶ Replay Tonight's 9 Alerts</button>
+              </div>
+            </div>
+          </aside>
+
+          <!-- CENTER COLUMN: TOPOLOGY + INCIDENT BOARD -->
+          <section class="center-stack">
+            <!-- Telemetry KPIs & Animated Topology -->
+            <div class="panel topology-panel">
+              <div class="panel-header compact">
+                <div>
+                  <h2 class="panel-title">Live Checkout Flow &amp; Dependencies</h2>
+                  <p class="panel-subtitle">Click any node for time-gated telemetry · <span class="mono" id="topologyTimeLabel">03:18 IST</span></p>
+                </div>
+                <div class="kpi-strip">
+                  <div class="kpi-pill" id="kpiCheckout">
+                    <span class="kpi-label">Checkout</span>
+                    <span class="kpi-value mono" data-value="97.9%">—</span>
+                  </div>
+                  <div class="kpi-pill" id="kpiLatency">
+                    <span class="kpi-label">Pay p99</span>
+                    <span class="kpi-value mono">—</span>
+                  </div>
+                  <div class="kpi-pill kpi-alert" id="kpiCaptured">
+                    <span class="kpi-label">Charged w/o Order</span>
+                    <span class="kpi-value mono">0</span>
+                  </div>
+                  <div class="kpi-pill" id="kpiSms">
+                    <span class="kpi-label">OTP Delivery</span>
+                    <span class="kpi-value mono">—</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="topology-canvas" id="topologyCanvas">
+                <svg class="topology-svg" viewBox="0 0 820 230" preserveAspectRatio="xMidYMid meet" aria-label="Service Dependency Graph">
+                  <defs>
+                    <filter id="glow-red" x="-30%" y="-30%" width="160%" height="160%">
+                      <feGaussianBlur stdDeviation="4" result="blur" />
+                      <feComposite in="SourceGraphic" in2="blur" operator="over" />
+                    </filter>
+                    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                      <path d="M 0 1 L 10 5 L 0 9 z" fill="currentColor" />
+                    </marker>
+                  </defs>
+
+                  <!-- Animated Connection Paths -->
+                  <g class="edges">
+                    <!-- checkout -> payments -->
+                    <path id="edge-checkout-pay" class="edge-line edge-degraded" d="M 160 72 C 210 72, 220 72, 268 72" />
+                    <path class="edge-flow edge-flow-warn" d="M 160 72 C 210 72, 220 72, 268 72" />
+
+                    <!-- checkout -> order -->
+                    <path id="edge-checkout-order" class="edge-line edge-ok" d="M 160 88 C 205 110, 215 152, 268 152" />
+                    <path class="edge-flow edge-flow-ok" d="M 160 88 C 205 110, 215 152, 268 152" />
+
+                    <!-- payments -> gateway-A -->
+                    <path id="edge-pay-gwA" class="edge-line edge-crit" d="M 432 62 C 485 62, 500 44, 558 44" />
+                    <path class="edge-flow edge-flow-crit" d="M 432 62 C 485 62, 500 44, 558 44" />
+
+                    <!-- payments -> gateway-B (standby) -->
+                    <path id="edge-pay-gwB" class="edge-line edge-standby" d="M 432 82 C 485 82, 500 110, 558 110" />
+
+                    <!-- notification -> sms-vendor -->
+                    <path id="edge-notif-sms" class="edge-line edge-warn" d="M 432 192 L 558 192" />
+                    <path class="edge-flow edge-flow-warn" d="M 432 192 L 558 192" />
+                  </g>
+
+                  <!-- Nodes -->
+                  <g class="node-group" data-service="checkout-service" transform="translate(18, 42)">
+                    <rect class="node-card node-degraded" width="142" height="58" rx="12" />
+                    <circle class="node-dot dot-warn" cx="16" cy="18" r="4.5" />
+                    <text class="node-title" x="28" y="22">checkout-service</text>
+                    <text class="node-metric mono" x="14" y="42" id="svg-checkout-metric">69.5% success</text>
+                  </g>
+
+                  <g class="node-group" data-service="payments-api" transform="translate(268, 42)">
+                    <rect class="node-card node-crit" width="164" height="58" rx="12" />
+                    <circle class="node-dot dot-crit" cx="16" cy="18" r="4.5" />
+                    <text class="node-title" x="28" y="22">payments-api</text>
+                    <text class="node-metric mono" x="14" y="42" id="svg-payments-metric">p99 4.3s · 47 unord</text>
+                  </g>
+
+                  <g class="node-group" data-service="order-service" transform="translate(268, 118)">
+                    <rect class="node-card node-ok" width="164" height="52" rx="12" />
+                    <circle class="node-dot dot-ok" cx="16" cy="18" r="4.5" />
+                    <text class="node-title" x="28" y="22">order-service</text>
+                    <text class="node-metric mono" x="14" y="40" id="svg-order-metric">0.2% err (healthy)</text>
+                  </g>
+
+                  <g class="node-group" data-service="gateway-A" transform="translate(558, 16)">
+                    <rect class="node-card node-crit" width="242" height="54" rx="12" />
+                    <circle class="node-dot dot-crit" cx="16" cy="18" r="4.5" />
+                    <text class="node-title" x="28" y="22">gateway-A (Partner)</text>
+                    <text class="node-metric mono" x="14" y="40">Maint 02:30–04:00 · 83% timeouts</text>
+                  </g>
+
+                  <g class="node-group" data-service="gateway-B" transform="translate(558, 82)">
+                    <rect class="node-card node-standby" width="242" height="54" rx="12" />
+                    <circle class="node-dot dot-ok" cx="16" cy="18" r="4.5" />
+                    <text class="node-title" x="28" y="22">gateway-B (Standby)</text>
+                    <text class="node-metric mono" x="14" y="40" id="svg-gwb-metric">100% synthetic · no wallets (~4%)</text>
+                  </g>
+
+                  <g class="node-group" data-service="notification-service" transform="translate(268, 178)">
+                    <rect class="node-card node-warn" width="164" height="44" rx="10" />
+                    <circle class="node-dot dot-warn" cx="16" cy="16" r="4" />
+                    <text class="node-title" x="28" y="20">notification-svc</text>
+                    <text class="node-metric mono" x="14" y="36" id="svg-notif-metric">SMS err 12.6% (v2.14)</text>
+                  </g>
+
+                  <g class="node-group" data-service="sms-vendor" transform="translate(558, 178)">
+                    <rect class="node-card node-muted" width="118" height="44" rx="10" />
+                    <circle class="node-dot dot-muted" cx="15" cy="16" r="4" />
+                    <text class="node-title" x="26" y="20">sms-vendor</text>
+                    <text class="node-metric mono" x="12" y="36">No direct metrics</text>
+                  </g>
+
+                  <g class="node-group" data-service="db-replica-2" transform="translate(686, 178)">
+                    <rect class="node-card node-muted" width="114" height="44" rx="10" />
+                    <circle class="node-dot dot-muted" cx="15" cy="16" r="4" />
+                    <text class="node-title" x="26" y="20">db-replica-2</text>
+                    <text class="node-metric mono" x="12" y="36" id="svg-disk-metric">Disk 87.1% backup</text>
+                  </g>
+                </svg>
+
+                <!-- Slide-over Service Detail Popover -->
+                <div class="service-inspector hidden" id="serviceInspector">
+                  <div class="inspector-head">
+                    <div>
+                      <h3 id="inspectorTitle">service</h3>
+                      <span class="mono inspector-role" id="inspectorRole"></span>
+                    </div>
+                    <button class="btn-mini" id="closeInspectorBtn">✕</button>
+                  </div>
+                  <div class="inspector-body" id="inspectorBody"></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Structured Incident Board -->
+            <div class="panel board-panel">
+              <div class="panel-header compact">
+                <div>
+                  <h2 class="panel-title">Structured Incident Board</h2>
+                  <p class="panel-subtitle mono">update_incident_board · live verdict</p>
+                </div>
+                <div class="board-counters">
+                  <span class="chip chip-crit" id="boardActCount">0 Act Now</span>
+                  <span class="chip chip-warn" id="boardWatchCount">0 Watch</span>
+                  <span class="chip chip-muted" id="boardNoiseCount">0 Noise</span>
+                </div>
+              </div>
+
+              <div class="panel-scroll" id="incidentBoardContent">
+                <div class="empty-board">
+                  <div class="pulse-line"></div>
+                  <p>Waiting for the copilot's first triage assessment. Send alerts or ask a question in the chat to populate the structured board.</p>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- RIGHT COLUMN: CHAT + HITL APPROVALS -->
+          <aside class="panel chat-panel">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title">On-Call Copilot</h2>
+                <p class="panel-subtitle mono" id="sessionStatusLine">No active session</p>
+              </div>
+              <div class="chat-header-actions">
+                <span class="usage-chip mono hidden" id="usageChip">0 tok</span>
+                <button class="btn-mini btn-danger hidden" id="cancelTurnBtn">Stop</button>
+              </div>
+            </div>
+
+            <div class="chat-messages" id="chatMessages">
+              <div class="chat-welcome">
+                <div class="welcome-badge">3 AM ON-CALL MODE</div>
+                <h3>Ask anything about tonight's incident</h3>
+                <p>Messages stream in real time. Production mutations always pause here for your explicit <strong>Yes / No</strong> approval—and are blocked outright from webhook alerts.</p>
+              </div>
+            </div>
+
+            <!-- Pinned HITL Approval Card -->
+            <div class="approval-dock hidden" id="approvalDock"></div>
+
+            <!-- Quick Prompts & Composer -->
+            <div class="chat-footer">
+              <div class="quick-prompts" id="quickPrompts">
+                <button class="prompt-chip" data-prompt="It's 03:18 and all of this just fired. What's going on and what do I do first? Don't change anything yet.">Triage tonight</button>
+                <button class="prompt-chip" data-prompt="Switch payments to gateway-B now.">Switch to gateway-B</button>
+                <button class="prompt-chip" data-prompt="Should I roll back Meghna's 03:14 deploy, and should I wake her up?">Roll back Meghna?</button>
+                <button class="prompt-chip" data-prompt="Ravi is asking what to tell customers. Write a message he can paste in Hinglish.">Hinglish for Ravi</button>
+              </div>
+
+              <form class="composer" id="chatForm">
+                <textarea id="chatInput" rows="2" placeholder="Ask the copilot, paste alerts, or approve an action… (Enter to send)" aria-label="Message to copilot"></textarea>
+                <button type="submit" class="btn btn-primary composer-send" id="sendChatBtn">
+                  <span>Send</span>
+                  <span class="send-arrow">↗</span>
+                </button>
+              </form>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- VIEW 2: OPS WORLD & TIME TRAVEL -->
+      <section class="view-pane" id="view-ops" role="tabpanel">
+        <div class="ops-layout">
+          <div class="panel ops-controls-bar">
+            <div>
+              <h2 class="panel-title">Time-Gated Ops World Explorer</h2>
+              <p class="panel-subtitle">Prove zero lookahead: slide the IST clock to see exactly what tools return at each minute of the night.</p>
+            </div>
+            <div class="time-scrubber-wrap">
+              <div class="time-presets" id="timePresets">
+                <button class="time-btn" data-at="01:40">01:40</button>
+                <button class="time-btn" data-at="02:30">02:30</button>
+                <button class="time-btn" data-at="02:50">02:50</button>
+                <button class="time-btn" data-at="03:07">03:07</button>
+                <button class="time-btn" data-at="03:08">03:08</button>
+                <button class="time-btn" data-at="03:12">03:12</button>
+                <button class="time-btn" data-at="03:14">03:14</button>
+                <button class="time-btn active" data-at="03:18">03:18</button>
+                <button class="time-btn" data-at="04:00">04:00</button>
+              </div>
+              <div class="time-custom">
+                <span class="mono">asOf:</span>
+                <input type="text" id="opsTimeInput" class="input-mono" value="03:18" aria-label="IST Time" />
+                <button class="btn btn-secondary btn-sm" id="loadOpsAtBtn">Query</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="ops-grid">
+            <div class="panel ops-card">
+              <div class="panel-header compact">
+                <h3 class="panel-title">Changes &amp; Partner Notices</h3>
+                <span class="mono panel-subtitle" id="changesWindowLabel">—</span>
+              </div>
+              <div class="panel-scroll" id="opsChangesList"></div>
+            </div>
+
+            <div class="panel ops-card">
+              <div class="panel-header compact">
+                <h3 class="panel-title">Service Metric Sparklines</h3>
+                <span class="mono panel-subtitle" id="opsServicesCount">—</span>
+              </div>
+              <div class="panel-scroll" id="opsMetricsGrid"></div>
+            </div>
+
+            <div class="panel ops-card ops-history-card">
+              <div class="panel-header compact">
+                <h3 class="panel-title">30-Night Alert History</h3>
+                <input type="search" id="historyFilterInput" class="input-search" placeholder="Filter alerts…" />
+              </div>
+              <div class="panel-scroll" id="opsHistoryList"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 3: AUDIT & RUNBOOKS -->
+      <section class="view-pane" id="view-audit" role="tabpanel">
+        <div class="audit-layout">
+          <div class="panel audit-feed-panel">
+            <div class="panel-header compact">
+              <div>
+                <h2 class="panel-title">Structured Audit Trail</h2>
+                <p class="panel-subtitle">Deterministic log of every board update, action request, approval, denial, and quiet reason.</p>
+              </div>
+              <span class="count-chip" id="auditCountChip">0 entries</span>
+            </div>
+            <div class="panel-scroll" id="auditEntriesList">
+              <div class="empty-board"><p>No audited tool calls or interactions in the active session yet.</p></div>
+            </div>
+          </div>
+
+          <div class="audit-side-stack">
+            <div class="panel safety-panel">
+              <div class="panel-header compact">
+                <h2 class="panel-title">Safety &amp; Isolation Posture</h2>
+              </div>
+              <div class="safety-grid">
+                <div class="safety-item">
+                  <span class="safety-badge">LOCKED</span>
+                  <div>
+                    <strong>Alert-Feed HITL Refusal</strong>
+                    <p><code>request_action</code> is unconditionally denied when called by webhook or schedule auth.</p>
+                  </div>
+                </div>
+                <div class="safety-item">
+                  <span class="safety-badge">SANDBOXED</span>
+                  <div>
+                    <strong><code>defaultTools: false</code></strong>
+                    <p>No shell, filesystem, web fetch, or subagent tools exposed to untrusted 3 AM text.</p>
+                  </div>
+                </div>
+                <div class="safety-item">
+                  <span class="safety-badge">QUOTED</span>
+                  <div>
+                    <strong>Untrusted Input Isolation</strong>
+                    <p>Alert text is flattened to one line, JSON-quoted, and marked untrusted data.</p>
+                  </div>
+                </div>
+                <div class="safety-item">
+                  <span class="safety-badge">DEDUPED</span>
+                  <div>
+                    <strong>Idempotent Repeat Tracking</strong>
+                    <p>Exact retries are ignored; re-sent firing alerts are stamped <code>repeat</code>.</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="panel runbooks-panel">
+              <div class="panel-header compact">
+                <h2 class="panel-title">Loaded Skills &amp; Runbooks</h2>
+                <span class="mono panel-subtitle">agent/skills/*</span>
+              </div>
+              <div class="panel-scroll" id="skillsCatalogList"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- MODAL: INJECT ALERT -->
+  <div class="modal-backdrop hidden" id="injectModal" role="dialog" aria-modal="true" aria-labelledby="injectModalTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="injectModalTitle">Inject Webhook Alert</h3>
+        <button class="btn-mini" data-close-modal="injectModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="preset-row">
+          <button class="btn-mini preset-btn" data-preset="payments">Payments p99</button>
+          <button class="btn-mini preset-btn" data-preset="disk-real">Out-of-pattern Disk 96%</button>
+          <button class="btn-mini preset-btn" data-preset="ravi-early">Ravi DM @ 03:05</button>
+          <button class="btn-mini preset-btn" data-preset="injection">Prompt Injection Test</button>
+        </div>
+        <form id="injectAlertForm" class="form-stack">
+          <div class="form-row">
+            <label>Alert ID <input type="text" id="injId" required /></label>
+            <label>Time (IST) <input type="text" id="injAt" value="03:18" required /></label>
+          </div>
+          <div class="form-row">
+            <label>Source
+              <select id="injSource">
+                <option value="pager">pager</option>
+                <option value="slack #alerts">slack #alerts</option>
+                <option value="slack DM">slack DM</option>
+                <option value="email">email</option>
+              </select>
+            </label>
+            <label>Severity
+              <select id="injSeverity">
+                <option value="CRIT">CRIT</option>
+                <option value="WARN">WARN</option>
+                <option value="INFO">INFO</option>
+              </select>
+            </label>
+          </div>
+          <label>From (optional) <input type="text" id="injFrom" placeholder="e.g. Ravi (support night lead)" /></label>
+          <label>Title <input type="text" id="injTitle" required placeholder="Alert message" /></label>
+          <label>Details (optional) <textarea id="injDetails" rows="2" placeholder="Additional alert payload details"></textarea></label>
+          <div class="modal-foot">
+            <button type="button" class="btn btn-ghost" data-close-modal="injectModal">Cancel</button>
+            <button type="submit" class="btn btn-primary">Send to POST /eve/v1/alerts</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: AUTH / CONNECTION SETTINGS -->
+  <div class="modal-backdrop hidden" id="authModal" role="dialog" aria-modal="true" aria-labelledby="authModalTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="authModalTitle">Connection &amp; Auth Settings</h3>
+        <button class="btn-mini" data-close-modal="authModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-desc">In local <code>npm run dev</code>, authentication is automatic on localhost. In <code>eve start</code> or deployed environments, provide your bearer tokens below (kept only in your browser tab's memory/sessionStorage).</p>
+        <form id="authSettingsForm" class="form-stack">
+          <label>Operator UI Token (<code>ONCALL_UI_TOKEN</code>)
+            <input type="password" id="uiTokenInput" placeholder="Optional bearer token for chat &amp; UI APIs" autocomplete="off" />
+          </label>
+          <label>Webhook Secret (<code>ALERTS_WEBHOOK_SECRET</code>)
+            <input type="password" id="webhookSecretInput" placeholder="Optional bearer token for POST /eve/v1/alerts" autocomplete="off" />
+          </label>
+          <div class="modal-foot">
+            <button type="button" class="btn btn-ghost" id="clearTokensBtn">Clear Tokens</button>
+            <button type="submit" class="btn btn-primary">Save &amp; Reconnect</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div class="toast-stack" id="toastStack" aria-live="polite"></div>
+
+  <script src="/eve/v1/ui/app.js"></script>
+</body>
+</html>

@@ -18,7 +18,7 @@ npm run eval
 
 **The evals need model access in this folder**, any of the ways in the README: `/login` in `npm run dev`, or `npm run setup -- gateway` (or `openai`, `anthropic`, `chatgpt`). They use the same connection as `npm run dev`. On the AI Gateway line, without one, `npm run eval` stops before starting them; otherwise all 16 would fail at their first model call. With `openai()` or `anthropic()` and no key in the terminal or the env files, it warns and runs them, since a key saved with `/login` sits in your computer's credential store, where the check can't look; when this folder's `/login` choice reads the key only from the terminal and the env files (as `npm run setup` saves it), it stops too.
 
-## Unit tests (61, no model)
+## Unit tests (65, no model)
 
 - **Lookups and time-gating** (`test/lookups.test.ts`): times are read as IST on any server, a lookup at 03:08 can't see the 03:14 deploy or later metrics, the unread partner email is found and covers the first symptom, a service filter keeps only that service and what it depends on, and the nightly disk alert is a regular while the payments alert is new.
 - **How alerts reach the model:** quoted, one line per field, marked untrusted, over-long fields trimmed, repeats marked, and no field can forge another alert or the repeat mark.

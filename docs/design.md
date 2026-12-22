@@ -37,7 +37,7 @@ Every lookup is time-gated. Asked "as of 03:08", the tools never show the 03:14 
 ## Before using it for real
 
 - **Actions are simulated.** `request_action` returns `status: "simulated"`, and the agent is told to say so. Point its `execute` at your feature-flag and deploy APIs.
-- **People's access to the incident.** An incident session is created by the alert webhook, so in production nobody else is a member of it. Give engineers a sign-in on the eve channel and add a `sessionAccess` rule in `agent/channels/eve.ts` that admits on-call engineers, so they can read the night and answer approvals. Until then, `npm run night` (and `EVE_URL`) are for `npm run dev` on your own computer.
+- **People's access to the incident.** An incident session is created by the alert webhook, so in production nobody else is a member of it. Locally under `npm run dev`, `localDev()` gives localhost callers and the Web Command Center (`http://127.0.0.1:2000`) full access. In `eve start` or production, `agent/channels/eve.ts` includes `sessionAccess` for `ONCALL_UI_TOKEN` (kept strictly separate from `ALERTS_WEBHOOK_SECRET`, so a webhook caller can never approve production actions); for multi-user teams, plug in your org's SSO/OIDC verifier ahead of `placeholderAuth()`.
 - **Answer every approval prompt.** While one is open, the incident session waits: later alerts, the 08:30 handoff and `?wait=1` calls queue behind it. A new night (from 12:00 IST) starts a new session.
 - **Don't expose `npm run dev` through a tunnel.** A dev server trusts any caller from localhost, with or without the webhook secret.
 - **Alert sources.** PagerDuty, Slack and email forwarders would post to the webhook; that wiring isn't included.

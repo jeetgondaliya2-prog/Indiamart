@@ -7,13 +7,14 @@
 //
 // Auth: "Authorization: Bearer $ALERTS_WEBHOOK_SECRET", or localhost under `eve dev`.
 
-import { createHash, timingSafeEqual } from "node:crypto";
+import { timingSafeEqual } from "node:crypto";
 
 import { defineChannel, GET, POST } from "eve/channels";
 import { type AuthFn, extractBearerToken, localDev, routeAuth } from "eve/channels/auth";
 import { isScheduleAuth } from "eve/schedules";
 
 import { ALERT_FORWARDER, AlertBatchSchema, incidentAddress, markRepeats, nightKey, renderAlertFeed } from "../lib/alert-feed.ts";
+import { operatorToken, sha256 } from "../lib/auth.ts";
 
 interface AlertsState {
   incidentKey: string | null;
@@ -24,7 +25,6 @@ interface AlertsState {
 }
 
 const MAX_BODY_BYTES = 256 * 1024;
-const sha256 = (value: string) => createHash("sha256").update(value).digest();
 
 const webhookSecret: AuthFn<Request> = (request) => {
   const expected = process.env.ALERTS_WEBHOOK_SECRET;
@@ -34,6 +34,7 @@ const webhookSecret: AuthFn<Request> = (request) => {
 };
 
 const authenticate = (request: Request) => routeAuth(request, [webhookSecret, localDev()]);
+const authenticateRead = (request: Request) => routeAuth(request, [webhookSecret, localDev(), operatorToken]);
 
 /** Reads the body, but stops once it passes `limit`, even when no Content-Length was sent. */
 async function readBody(request: Request, limit: number): Promise<string | null> {
@@ -125,7 +126,7 @@ export default defineChannel({
       const incidentKey = parsed.data.incidentKey ?? nightKey(new Date());
       const alertIds = alerts.map((a) => a.id);
       // A retried webhook carries the same set of ids, so the session ignores it.
-      const idempotencyKey = `alerts:${sha256([...alertIds].sort().join("\n")).toString("hex").slice(0, 40)}`;
+      const idempotencyKey = `alerts:${sha256(JSON.stringify([...alertIds].sort())).toString("hex").slice(0, 40)}`;
 
       const delivery = await from(incidentAddress(incidentKey)).send(renderAlertFeed(alerts, incidentKey), {
         auth: { ...ALERT_FORWARDER, attributes: {} },
@@ -140,7 +141,21 @@ export default defineChannel({
           { status: 202 },
         );
       }
-      const result = await delivery.result({ signal: request.signal });
+      let result;
+      try {
+        result = await delivery.result({ signal: request.signal });
+      } catch (err) {
+        if (request.signal.aborted) {
+          return Response.json(
+            { ok: false, incidentKey, sessionId: delivery.sessionId, status: "aborted", error: { code: "CLIENT_ABORTED", message: "Client disconnected before turn finished." } },
+            { status: 499 },
+          );
+        }
+        throw err;
+      }
+      if (result.error) {
+        console.warn(`[alerts] ${incidentKey} error (${result.error.code}): ${result.error.message}`);
+      }
       // Alert forwarders keep response bodies in their delivery logs, and a model
       // provider's error text can name the account. They get the code and id only; the
       // full message is in the server log, and a local dev caller still sees it.
@@ -157,7 +172,7 @@ export default defineChannel({
     }),
 
     GET<AlertsState>("/eve/v1/alerts/:incidentKey", async (request, { resolveSession, params }) => {
-      const auth = await authenticate(request);
+      const auth = await authenticateRead(request);
       if (auth instanceof Response) return auth;
       const incidentKey = params.incidentKey ?? "";
       const session = await resolveSession(incidentAddress(incidentKey));

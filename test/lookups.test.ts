@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { AlertBatchSchema, markRepeats, nightKey, renderAlertFeed } from "../agent/lib/alert-feed.ts";
-import { alertHistory, recentChanges, relationToSymptom, serviceSnapshot } from "../agent/lib/lookups.ts";
+import { alertHistory, allServiceSnapshots, listAlertHistory, recentChanges, relationToSymptom, serviceSnapshot } from "../agent/lib/lookups.ts";
 import { findAlertHistory, findService, formatNight, toNightMinutes } from "../agent/lib/ops-data.ts";
 
 // Run as if on a UTC server (like a Vercel deployment), so a time read in the
@@ -218,4 +218,31 @@ test("an over-long alert field is cut, not rejected, and long ids stay distinct"
   assert.ok(a.id.length <= 120);
   assert.notEqual(a.id, b.id, "two long ids with the same prefix stay apart");
   assert.equal(AlertBatchSchema.safeParse({ alerts: [{ id: "x", source: "email", title: "" }] }).success, false);
+  assert.equal(AlertBatchSchema.safeParse({ alerts: [{ id: "   ", source: "email", title: "hi" }] }).success, false);
+  assert.equal(AlertBatchSchema.safeParse({ alerts: [{ id: "x", source: "   ", title: "hi" }] }).success, false);
+  assert.equal(AlertBatchSchema.safeParse({ alerts: [{ id: "x", source: "email", title: "   " }] }).success, false);
+});
+
+test("toNightMinutes handles relative night formats and UTC clocks cleanly", () => {
+  assert.equal(toNightMinutes("yesterday 23:02"), -58);
+  assert.equal(toNightMinutes("2 days ago 14:20"), -2020);
+  assert.equal(toNightMinutes("21:38 UTC"), 188); // 03:08 IST
+  assert.equal(toNightMinutes("13:00 pm"), null);
+  assert.equal(toNightMinutes("0:30 pm"), null);
+});
+
+test("findService avoids false single-letter matches and listAlertHistory omits regex internals", () => {
+  assert.equal(findService("a"), undefined);
+  assert.equal(findService("x"), undefined);
+  const history = listAlertHistory();
+  assert.ok(history.length >= 5);
+  for (const entry of history) assert.ok(!("match" in entry));
+  const snapshots = allServiceSnapshots("03:18");
+  assert.equal(snapshots.length, 8);
+  assert.ok(snapshots.every((s) => s.found));
+});
+
+test("renderAlertFeed treats whitespace-only timestamps as time unknown", () => {
+  const rendered = renderAlertFeed([{ id: "ws-1", source: "pager", at: "   ", title: "disk warning" }], "night-1");
+  assert.match(rendered, /^- time unknown \| pager \| id "ws-1"/m);
 });

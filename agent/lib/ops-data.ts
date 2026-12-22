@@ -24,14 +24,15 @@ export function clock(hhmm: string, dayOffset = 0): number {
 
 /**
  * Reads a time the model or an alert gave us and returns minutes from tonight's
- * 00:00 IST. Accepts "03:07", "3:07 am", "03:07 IST", "11:02 pm" or an ISO
- * timestamp (read as IST when it has no Z or offset). A time of day from 12:00
- * onwards is read as yesterday evening.
+ * 00:00 IST. Accepts "03:07", "3:07 am", "03:07 IST", "21:38 UTC", "11:02 pm",
+ * "yesterday 23:02", "2 days ago 14:20", or an ISO timestamp (read as IST when
+ * it has no Z or offset). A bare time of day from 12:00 onwards is read as
+ * yesterday evening.
  * The calendar date is ignored on purpose: the fixture world is "tonight".
  */
 export function toNightMinutes(input: string | undefined | null): number | null {
   if (!input) return null;
-  const text = input.trim();
+  let text = input.trim();
   if (/^\d{4}-\d{2}-\d{2}T/.test(text)) {
     const ms = parseIsoAsIst(text);
     if (Number.isNaN(ms)) return null;
@@ -39,15 +40,35 @@ export function toNightMinutes(input: string | undefined | null): number | null 
     const normalized = (istMinutes + MINUTES_PER_DAY) % MINUTES_PER_DAY;
     return normalized >= 12 * 60 ? normalized - MINUTES_PER_DAY : normalized;
   }
-  const match = /^(\d{1,2})[:.](\d{2})(?::\d{2})?\s*(am|pm)?/i.exec(text);
+  let explicitDayOffset: number | null = null;
+  const relYesterday = /^yesterday\s+(.+)$/i.exec(text);
+  const relDaysAgo = /^(\d+)\s+days?\s+ago\s+(.+)$/i.exec(text);
+  if (relYesterday) {
+    explicitDayOffset = -1;
+    text = relYesterday[1].trim();
+  } else if (relDaysAgo) {
+    explicitDayOffset = -Number(relDaysAgo[1]);
+    text = relDaysAgo[2].trim();
+  }
+  const match = /^(\d{1,2})[:.](\d{2})(?::\d{2})?\s*(am|pm)?(?:\s*(ist|utc))?$/i.exec(text) ?? /^(\d{1,2})[:.](\d{2})(?::\d{2})?\s*(am|pm)?/i.exec(text);
   if (!match) return null;
   let hours = Number(match[1]);
   const minutes = Number(match[2]);
   const meridiem = match[3]?.toLowerCase();
+  const zone = match[4]?.toUpperCase() ?? (/\bUTC\b/i.test(text) ? "UTC" : undefined);
   if (hours > 23 || minutes > 59) return null;
-  if (meridiem === "pm" && hours < 12) hours += 12;
-  if (meridiem === "am" && hours === 12) hours = 0;
-  const total = hours * 60 + minutes;
+  if (meridiem) {
+    if (hours > 12 || (meridiem === "pm" && hours === 0)) return null;
+    if (meridiem === "pm" && hours < 12) hours += 12;
+    if (meridiem === "am" && hours === 12) hours = 0;
+  }
+  let total = hours * 60 + minutes;
+  if (zone === "UTC") {
+    total = ((total + 330) % MINUTES_PER_DAY + MINUTES_PER_DAY) % MINUTES_PER_DAY;
+  }
+  if (explicitDayOffset !== null) {
+    return explicitDayOffset * MINUTES_PER_DAY + total;
+  }
   return total >= 12 * 60 ? total - MINUTES_PER_DAY : total;
 }
 
@@ -400,7 +421,7 @@ export function findService(query: string): ServiceInfo | undefined {
       }
     }
   }
-  return best ?? SERVICES.find((s) => normalize(s.name).includes(q));
+  return best ?? (q.length >= 2 ? SERVICES.find((s) => normalize(s.name).includes(q)) : undefined);
 }
 
 export function findAlertHistory(alertText: string): AlertHistoryEntry | undefined {

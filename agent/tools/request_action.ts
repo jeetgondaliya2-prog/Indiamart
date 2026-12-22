@@ -26,9 +26,9 @@ export default defineTool({
       .min(3)
       .max(200)
       .describe("Exactly what changes, e.g. 'payments.primary_gateway: gateway-A -> gateway-B' or 'notification-service v2.14.0 -> v2.13.4'"),
-    why: z.string().min(10).max(300).describe("The evidence, in one or two sentences"),
-    risk: z.string().min(5).max(200).describe("What could get worse"),
-    undo: z.string().min(5).max(200).describe("How to reverse it"),
+    why: z.string().min(10).max(500).describe("The evidence, in one or two sentences"),
+    risk: z.string().min(5).max(400).describe("What could get worse"),
+    undo: z.string().min(5).max(400).describe("How to reverse it"),
   }),
   availableInSubagents: false,
   approval: {

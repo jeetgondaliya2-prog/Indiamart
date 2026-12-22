@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { ALERT_FORWARDER } from "../agent/lib/alert-feed.ts";
+import { operatorToken } from "../agent/lib/auth.ts";
 import requestAction from "../agent/tools/request_action.ts";
 
 type Policy = (ctx: { session: { auth: { current: unknown } } }) => unknown;
@@ -21,4 +22,31 @@ test("request_action: refused outright for the alert feed, even if an alert talk
 test("request_action: a person asking still has to approve every call", async () => {
   assert.equal(await as({ authenticator: "local-dev", principalId: "dev", principalType: "local-dev", attributes: {} }), "user-approval");
   assert.equal(await as(undefined), "user-approval");
+});
+
+test("operatorToken authenticates ONCALL_UI_TOKEN strictly in constant time and ignores empty/wrong tokens", async () => {
+  const prevUi = process.env.ONCALL_UI_TOKEN;
+  const prevWebhook = process.env.ALERTS_WEBHOOK_SECRET;
+  try {
+    process.env.ONCALL_UI_TOKEN = "ui-secret-token";
+    process.env.ALERTS_WEBHOOK_SECRET = "webhook-secret-token";
+
+    const okReq = new Request("http://127.0.0.1/eve/v1/ui/ops", { headers: { authorization: "Bearer ui-secret-token" } });
+    const badReq = new Request("http://127.0.0.1/eve/v1/ui/ops", { headers: { authorization: "Bearer webhook-secret-token" } });
+    const emptyReq = new Request("http://127.0.0.1/eve/v1/ui/ops");
+
+    const okAuth = await operatorToken(okReq);
+    assert.equal(okAuth?.authenticator, "operator-token");
+    assert.equal(okAuth?.principalType, "user");
+    assert.equal(await operatorToken(badReq), null);
+    assert.equal(await operatorToken(emptyReq), null);
+
+    delete process.env.ONCALL_UI_TOKEN;
+    assert.equal(await operatorToken(okReq), null);
+  } finally {
+    if (prevUi === undefined) delete process.env.ONCALL_UI_TOKEN;
+    else process.env.ONCALL_UI_TOKEN = prevUi;
+    if (prevWebhook === undefined) delete process.env.ALERTS_WEBHOOK_SECRET;
+    else process.env.ALERTS_WEBHOOK_SECRET = prevWebhook;
+  }
 });

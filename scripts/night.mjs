@@ -21,10 +21,12 @@ import { readFile } from "node:fs/promises";
 import process from "node:process";
 import { createInterface } from "node:readline/promises";
 
-// Read .env.local like the dev server does; a variable already set in the shell wins.
-try {
-  process.loadEnvFile(new URL("../.env.local", import.meta.url));
-} catch {}
+// Read .env.local then .env like the dev server does; a variable already set in the shell wins.
+for (const envName of ["../.env.local", "../.env"]) {
+  try {
+    process.loadEnvFile(new URL(envName, import.meta.url));
+  } catch {}
+}
 
 const args = parseArgs(process.argv.slice(2));
 // An empty EVE_URL= (as an env file can leave it) means the default too.
@@ -192,7 +194,7 @@ async function answerApprovals(rl, sessionId, pending) {
     const open = pending[0];
     console.log(`\n  APPROVAL NEEDED\n${indent(open.data.request?.prompt ?? "(no prompt)", "  | ")}`);
     const answer = (await rl.question("  Approve? [y/N, or type a reason to deny] ")).trim();
-    const approve = /^y(es)?$/i.test(answer);
+    const approve = /^(y|yes|approve)$/i.test(answer);
     const note = !approve && answer && !/^no?$/i.test(answer) ? answer : undefined;
     const since = (await facts(sessionId)).length;
     await request("POST", `/eve/v1/session/${sessionId}`, {
